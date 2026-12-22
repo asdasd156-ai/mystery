@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CBI — Personnel Database</title>
+<meta name="description" content="California Bureau of Investigation — personnel database">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%231d4e62' stroke='%23e8b54a' stroke-width='6'/%3E%3Cpath d='M50 22l7.5 18.5L76 41l-14 12.5L66 73 50 62.5 34 73l4-19.5L24 41l18.5-.5z' fill='%23e8b54a'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --gold: #f2c45f;
+    --mono: "Consolas", "SFMono-Regular", "Menlo", "Liberation Mono", monospace;
+    --serif: Georgia, "Times New Roman", serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    background: #000;
+    overflow: hidden;
+    font-family: "Segoe UI", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Сцена: оригинальный кадр + прозрачные кликабельные зоны ── */
+  .stage {
+    position: relative;
+    width: min(100vw, 177.89vh);
+    width: min(100vw, 177.89svh);
+    aspect-ratio: 1633 / 918;
+    background: #000;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .stage__photo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  .overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  /* Метки колонок A–F и строк 1–2 */
+  .label {
+    font-family: var(--mono);
+    font-weight: 700;
+    fill: var(--gold);
+    stroke: rgba(8, 6, 2, 0.82);
+    stroke-width: 5px;
+    paint-order: stroke fill;
+    filter: drop-shadow(0 0 9px rgba(242, 190, 85, 0.55)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.85));
+    user-select: none;
+    pointer-events: none;
+  }
+  .label--col {
+    font-size: 35px;
+    text-anchor: middle;
+    letter-spacing: 0.03em;
+  }
+  .label--row {
+    font-size: 48px;
+    text-anchor: middle;
+  }
+
+  /* Кликабельные карточки-полигоны */
+  .zone {
+    fill: rgba(255, 255, 255, 0.001);
+    stroke: transparent;
+    stroke-width: 0;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: auto;
+    cursor: pointer;
+    outline: none;
+    touch-action: manipulation;
+    transition: fill 0.2s ease, stroke 0.2s ease, stroke-width 0.2s ease, filter 0.2s ease;
+  }
+
+  .zone:hover {
+    fill: rgba(255, 214, 135, 0.08);
+    stroke: rgba(255, 214, 135, 0.92);
+    stroke-width: 2.5px;
+    filter: drop-shadow(0 0 7px rgba(255, 196, 92, 0.75));
+  }
+
+  .zone:focus-visible {
+    fill: rgba(255, 214, 135, 0.09);
+    stroke: #fff3d6;
+    stroke-width: 3px;
+    stroke-dasharray: 10 6;
+    filter: drop-shadow(0 0 8px rgba(255, 210, 120, 0.85));
+  }
+
+  /* Правильное нажатие */
+  .zone.is-found {
+    fill: rgba(255, 205, 100, 0.085);
+    stroke: #ffd166;
+    stroke-width: 4.5px;
+    filter: drop-shadow(0 0 7px rgba(255, 190, 70, 0.95)) drop-shadow(0 0 18px rgba(255, 170, 40, 0.55));
+    animation: found-pop 0.4s ease;
+  }
+  .zone.is-found:focus-visible { stroke-dasharray: none; }
+  @keyframes found-pop {
+    0% { fill: rgba(255, 235, 180, 0.4); stroke-width: 9px; }
+    100% { fill: rgba(255, 205, 100, 0.085); stroke-width: 4.5px; }
+  }
+
+  /* Неправильное нажатие */
+  .zone.is-wrong {
+    fill: rgba(255, 72, 60, 0.2);
+    stroke: #ff6257;
+    stroke-width: 4.5px;
+    filter: drop-shadow(0 0 10px rgba(255, 70, 60, 0.9));
+    animation: wrong-flash 0.46s ease;
+  }
+  @keyframes wrong-flash {
+    0%, 100% { opacity: 1; }
+    20% { opacity: 0.45; }
+    40% { opacity: 1; }
+    60% { opacity: 0.45; }
+    80% { opacity: 1; }
+  }
+
+  /* Подсказка повернуть телефон (только узкий портретный экран) */
+  .rotate-hint {
+    display: none;
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    padding: 9px 16px;
+    border: 1px solid rgba(242, 196, 95, 0.35);
+    border-radius: 99px;
+    background: rgba(10, 14, 18, 0.78);
+    color: rgba(242, 234, 216, 0.78);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-align: center;
+    white-space: nowrap;
+    z-index: 10;
+    pointer-events: none;
+  }
+  @media (orientation: portrait) and (max-width: 720px) {
+    .rotate-hint { display: block; }
+  }
+
+  /* ── Модальное окно ─────────────────────────────────────── */
+  .modal {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.28s ease, visibility 0.28s ease;
+  }
+  .modal.is-open { visibility: visible; opacity: 1; }
+
+  .modal__backdrop {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 45%, rgba(15, 33, 43, 0.78), rgba(2, 5, 8, 0.93));
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+
+  .modal__panel {
+    position: relative;
+    width: min(470px, 100%);
+    padding: clamp(26px, 5vw, 40px) clamp(20px, 5vw, 36px) clamp(24px, 4.5vw, 34px);
+    border-radius: 18px;
+    text-align: center;
+    color: #f2ead8;
+    background:
+      radial-gradient(120% 80% at 50% 0%, rgba(232, 181, 74, 0.14), transparent 55%),
+      linear-gradient(170deg, #182731 0%, #0d171e 100%);
+    border: 1px solid rgba(232, 181, 74, 0.45);
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.6),
+      0 34px 90px -22px rgba(0, 0, 0, 0.95),
+      0 0 80px -24px rgba(232, 181, 74, 0.45);
+    transform: translateY(16px) scale(0.94);
+    transition: transform 0.36s cubic-bezier(0.2, 0.9, 0.25, 1.15);
+  }
+  .modal.is-open .modal__panel { transform: none; }
+
+  .modal__close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(242, 234, 216, 0.7);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.2s;
+  }
+  .modal__close:hover {
+    background: rgba(232, 181, 74, 0.15);
+    border-color: rgba(232, 181, 74, 0.5);
+    color: var(--gold);
+    transform: rotate(90deg);
+  }
+  .modal__close:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  .modal__icon {
+    width: 68px;
+    height: 68px;
+    margin: 0 auto 18px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #f4cd74, #d99e36);
+    color: #1b1305;
+    box-shadow: 0 0 0 6px rgba(232, 181, 74, 0.14), 0 0 38px rgba(232, 181, 74, 0.55);
+    animation: icon-pulse 2.4s ease-in-out infinite;
+  }
+  .modal__icon svg { width: 32px; height: 32px; }
+  @keyframes icon-pulse {
+    0%, 100% { box-shadow: 0 0 0 6px rgba(232, 181, 74, 0.14), 0 0 34px rgba(232, 181, 74, 0.45); }
+    50% { box-shadow: 0 0 0 10px rgba(232, 181, 74, 0.07), 0 0 46px rgba(232, 181, 74, 0.65); }
+  }
+
+  .modal__tag {
+    margin: 0 0 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: #d9b15f;
+  }
+  .modal__title {
+    margin: 0 0 10px;
+    font-family: var(--serif);
+    font-size: clamp(24px, 4.6vw, 30px);
+    font-weight: 700;
+    line-height: 1.15;
+    color: #fbf3df;
+  }
+  .modal__text {
+    margin: 0 0 22px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: rgba(242, 234, 216, 0.72);
+  }
+
+  .modal__link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    padding: 15px 16px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #f2c665 0%, #d99e36 100%);
+    color: #1b1305;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: clamp(14px, 3.4vw, 17px);
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+    word-break: break-all;
+    box-shadow: 0 12px 26px -12px rgba(232, 181, 74, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    transition: transform 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
+  }
+  .modal__link svg { flex: none; width: 16px; height: 16px; }
+  .modal__link:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.06);
+    box-shadow: 0 16px 30px -12px rgba(232, 181, 74, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+  .modal__link:active { transform: translateY(0); }
+  .modal__link:focus-visible { outline: 3px solid #fff3d0; outline-offset: 3px; }
+
+  .modal__copy {
+    margin-top: 12px;
+    padding: 9px 16px;
+    border: 1px solid rgba(232, 181, 74, 0.3);
+    border-radius: 99px;
+    background: transparent;
+    color: rgba(242, 234, 216, 0.72);
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s, border-color 0.2s;
+  }
+  .modal__copy:hover {
+    background: rgba(232, 181, 74, 0.1);
+    border-color: rgba(232, 181, 74, 0.55);
+    color: var(--gold);
+  }
+  .modal__copy:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+  .modal__copy.is-copied { color: #8fe0b0; border-color: rgba(143, 224, 176, 0.5); }
+
+  .modal__note {
+    margin: 16px 0 0;
+    font-size: 12px;
+    color: rgba(242, 234, 216, 0.38);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<main class="stage" id="stage">
+  <img class="stage__photo" src="assets/reference.jpg" width="1633" height="918" alt="Экран монитора с карточками сотрудников Калифорнийского бюро расследований" draggable="false">
+
+  <svg class="overlay" viewBox="0 0 1633 918" preserveAspectRatio="none" aria-label="Сетка карточек сотрудников">
+    <!-- Подписи колонок и строк -->
+    <g class="labels" aria-hidden="true">
+      <text class="label label--col" x="265" y="58">A</text>
+      <text class="label label--col" x="484" y="58">B</text>
+      <text class="label label--col" x="692" y="58">C</text>
+      <text class="label label--col" x="892" y="58">D</text>
+      <text class="label label--col" x="1088" y="58">E</text>
+      <text class="label label--col" x="1280" y="58">F</text>
+
+      <text class="label label--row" x="106" y="312">1</text>
+      <text class="label label--row" x="106" y="674">2</text>
+    </g>
+
+    <!-- Кликабельные зоны карточек (координаты в пикселях исходного кадра 1633×918) -->
+    <g class="zones">
+      <!-- Верхний ряд -->
+      <polygon class="zone" data-code="1A" role="button" tabindex="0" aria-label="1A — Osvaldo Ardiles"
+        points="152.5,119.6 369.8,114.0 375.9,460.9 163.6,473.8"/>
+      <polygon class="zone" data-code="1B" role="button" tabindex="0" aria-label="1B — Salvador Palacios"
+        points="378.6,114.2 584.5,108.7 586.0,448.4 384.9,460.6"/>
+      <polygon class="zone" data-code="1C" role="button" tabindex="0" aria-label="1C — Grace Van Pelt"
+        points="593.9,108.2 791.4,101.8 787.5,436.3 594.1,448.3"/>
+      <polygon class="zone" data-code="1D" role="button" tabindex="0" aria-label="1D — Mike Riner"
+        points="799.1,101.5 990.7,94.6 983.1,424.5 796.4,436.0"/>
+      <polygon class="zone" data-code="1E" role="button" tabindex="0" aria-label="1E — Kimball Cho"
+        points="999.8,93.9 1186.6,87.3 1174.9,412.8 992.2,424.1"/>
+      <polygon class="zone" data-code="1F" role="button" tabindex="0" aria-label="1F — Mark Hochman"
+        points="1195.3,86.9 1379.3,77.8 1363.2,401.1 1183.8,412.5"/>
+
+      <!-- Нижний ряд -->
+      <polygon class="zone" data-code="2A" role="button" tabindex="0" aria-label="2A — Claudia Chavez"
+        points="164.0,487.7 375.8,474.8 378.6,808.8 169.6,829.6"/>
+      <polygon class="zone" data-code="2B" role="button" tabindex="0" aria-label="2B — Wayne Rigsby"
+        points="384.7,474.3 586.0,462.3 586.0,789.6 387.7,808.2"/>
+      <polygon class="zone" data-code="2C" role="button" tabindex="0" aria-label="2C — Chris Kieffer"
+        points="595.3,462.0 787.6,450.3 784.8,771.8 594.3,788.9"/>
+      <polygon class="zone" data-code="2D" role="button" tabindex="0" aria-label="2D — Teresa Lisbon"
+        points="795.7,449.7 982.9,438.1 977.0,755.2 792.7,771.3"/>
+      <polygon class="zone" data-code="2E" role="button" tabindex="0" aria-label="2E — Deborah Chenier"
+        points="991.8,437.3 1174.5,426.1 1165.7,739.7 985.9,754.8"/>
+      <polygon class="zone" data-code="2F" role="button" tabindex="0" aria-label="2F — Patrick Jane"
+        points="1183.3,425.4 1362.6,414.3 1350.8,725.0 1174.2,739.4"/>
+    </g>
+  </svg>
+</main>
+
+<div class="rotate-hint" aria-hidden="true">Поверните телефон горизонтально</div>
+
+<p class="sr-only" id="live" role="status" aria-live="polite"></p>
+
+<!-- Модальное окно -->
+<div class="modal" id="modal" aria-hidden="true">
+  <div class="modal__backdrop" data-close></div>
+  <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-text">
+    <button class="modal__close" type="button" data-close aria-label="Закрыть окно">×</button>
+
+    <div class="modal__icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 12.5l5 5 10-11"/>
+      </svg>
+    </div>
+
+    <p class="modal__tag">Case closed</p>
+    <h2 class="modal__title" id="modal-title">Ты добрался до конца</h2>
+    <p class="modal__text" id="modal-text">Все три карточки выбраны верно. Забирай финальную ссылку:</p>
+
+    <a class="modal__link" id="finalLink" href="https://bit.ly/youdiditmybro" target="_blank" rel="noopener noreferrer">
+      <span>https://bit.ly/youdiditmybro</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M7 17L17 7M9 7h8v8"/>
+      </svg>
+    </a>
+
+    <button class="modal__copy" id="copyBtn" type="button">Скопировать ссылку</button>
+    <p class="modal__note">Ссылка откроется в новой вкладке</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const SEQUENCE = ["1E", "2D", "2F"];
+  const FINAL_URL = "https://bit.ly/youdiditmybro";
+
+  const zones = Array.from(document.querySelectorAll(".zone"));
+  const modal = document.getElementById("modal");
+  const live = document.getElementById("live");
+  const copyBtn = document.getElementById("copyBtn");
+  const finalLink = document.getElementById("finalLink");
+
+  const state = { step: 0, solved: false, opening: false, lastFocus: null };
+
+  /* ── Звук (WebAudio, без файлов) ────────────────────────── */
+
+  let audioCtx = null;
+
+  function getAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === "suspended") { audioCtx.resume().catch(function () {}); }
+      return audioCtx;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try { audioCtx = new AC(); } catch (e) { return null; }
+    return audioCtx;
+  }
+
+  function tone(freq, delay, dur, type, vol) {
+    const ctx = getAudio();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type || "sine";
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(vol || 0.05, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.03);
+    } catch (e) { /* звук не критичен */ }
+  }
+
+  function playCorrect(step) {
+    const base = 440 + step * 110;
+    tone(base, 0, 0.12, "triangle", 0.045);
+    tone(base * 1.5, 0.07, 0.2, "sine", 0.03);
+  }
+
+  function playWrong() {
+    tone(155, 0, 0.16, "sawtooth", 0.028);
+    tone(110, 0.09, 0.22, "sawtooth", 0.028);
+  }
+
+  function playSuccess() {
+    [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) {
+      tone(f, i * 0.11, 0.38, "triangle", 0.05);
+      tone(f * 2, i * 0.11, 0.26, "sine", 0.018);
+    });
+  }
+
+  /* ── Логика последовательности ──────────────────────────── */
+
+  function clearFound() {
+    zones.forEach(function (z) { z.classList.remove("is-found"); });
+  }
+
+  function flashWrong(zone) {
+    zone.classList.remove("is-wrong");
+    // перезапуск CSS-анимации
+    void zone.getBoundingClientRect();
+    zone.classList.add("is-wrong");
+    window.setTimeout(function () {
+      zone.classList.remove("is-wrong");
+    }, 520);
+  }
+
+  function onZoneActivate(zone) {
+    if (state.solved || state.opening) return;
+    const code = zone.dataset.code;
+
+    if (code === SEQUENCE[state.step]) {
+      state.step += 1;
+      zone.classList.add("is-found");
+      live.textContent = "Верно: " + code + ". Шаг " + state.step + " из " + SEQUENCE.length + ".";
+
+      if (state.step === SEQUENCE.length) {
+        state.solved = true;
+        state.opening = true;
+        playSuccess();
+        window.setTimeout(function () {
+          state.opening = false;
+          openModal(zone);
+        }, 620);
+      } else {
+        playCorrect(state.step);
+      }
+    } else {
+      const hadProgress = state.step > 0;
+      state.step = 0;
+      clearFound();
+      flashWrong(zone);
+      live.textContent = hadProgress
+        ? "Неверно. Последовательность сброшена."
+        : "Неверно. Попробуй ещё раз.";
+      playWrong();
+    }
+  }
+
+  zones.forEach(function (zone) {
+    zone.addEventListener("click", function () { onZoneActivate(zone); });
+    zone.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+        e.preventDefault();
+        onZoneActivate(zone);
+      }
+    });
+  });
+
+  /* ── Модальное окно ─────────────────────────────────────── */
+
+  function openModal(fromZone) {
+    state.lastFocus = fromZone || document.activeElement;
+    modal.classList.add("is-open");
+    modal.setAttribute("aria-hidden", "false");
+    live.textContent = "Последовательность верна. Открыто окно с финальной ссылкой.";
+    copyBtn.textContent = "Скопировать ссылку";
+    copyBtn.classList.remove("is-copied");
+    window.setTimeout(function () {
+      finalLink.focus();
+    }, 120);
+  }
+
+  function closeModal() {
+    if (!modal.classList.contains("is-open")) return;
+    modal.classList.remove("is-open");
+    modal.setAttribute("aria-hidden", "true");
+
+    // сброс, чтобы загадку могли пройти следующие игроки
+    state.step = 0;
+    state.solved = false;
+    state.opening = false;
+    clearFound();
+    zones.forEach(function (z) { z.classList.remove("is-wrong"); });
+
+    if (state.lastFocus && typeof state.lastFocus.focus === "function") {
+      state.lastFocus.focus({ preventScroll: true });
+    }
+  }
+
+  modal.querySelectorAll("[data-close]").forEach(function (el) {
+    el.addEventListener("click", closeModal);
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && modal.classList.contains("is-open")) {
+      closeModal();
+    }
+  });
+
+  copyBtn.addEventListener("click", function () {
+    const done = function () {
+      copyBtn.textContent = "Скопировано ✓";
+      copyBtn.classList.add("is-copied");
+      window.setTimeout(function () {
+        copyBtn.textContent = "Скопировать ссылку";
+        copyBtn.classList.remove("is-copied");
+      }, 1800);
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(FINAL_URL).then(done).catch(function () { fallbackCopy(done); });
+    } else {
+      fallbackCopy(done);
+    }
+  });
+
+  function fallbackCopy(done) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = FINAL_URL;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+      done();
+    } catch (e) { /* игнорируем */ }
+  }
+})();
+</script>
+</body>
+</html>
